@@ -335,7 +335,15 @@ class LinkWorker {
         if (count < STABILITY_PASSES) continue;
 
         try {
-          await peer.upload(remoteRel, path.join(current.localDir, ...rel.split('/')));
+          const result = await peer.upload(remoteRel, path.join(current.localDir, ...rel.split('/')));
+          if (result && result.conflict) {
+            this._log(
+              'warn',
+              result.conflict === 'merged'
+                ? `对方保留了本地修改，${remoteRel} 已自动合并（远端版本已另存）`
+                : `对方保留了本地修改，${remoteRel} 的远端版本已另存为冲突副本`
+            );
+          }
         } catch (error) {
           failures += 1;
           failed = true;

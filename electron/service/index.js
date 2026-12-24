@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { Peer } = require('./client');
+const { ConflictStore } = require('./conflict');
 const { State, DEFAULT_PORT } = require('./state');
 const { createPeerServer } = require('./server');
 const { Hub } = require('./watcher');
@@ -51,6 +52,7 @@ class HandoffService {
     this.logger = new Logger({ file: path.join(this.dataDir, 'handoff.log') });
     this.server = null;
     this.port = 0;
+    this.conflicts = new ConflictStore(this.dataDir);
     this.hub = new Hub(this);
     this.uploadCount = 0;
     this.net = { addresses: localAddresses(), primary: null, peers: new Map(), at: 0 };
@@ -62,8 +64,10 @@ class HandoffService {
     if (this.server) return this.port;
     this.server = createPeerServer({
       state: this.state,
+      conflictStore: this.conflicts,
       onUpload: (info) => this._noteUpload(info),
       onRename: (info) => this._noteRename(info),
+      onConflict: (info) => this._noteConflict(info),
     });
     try {
       this.port = await listen(this.server, port, bind);
@@ -138,16 +142,32 @@ class HandoffService {
     return this.orderAddresses(this.displayAddressFor(links));
   }
 
-  _noteUpload({ share, rel, size, by, localAddress }) {
+  _noteUpload({ share, rel, size, by, localAddress, conflict, backup }) {
     // 记住对方实际连进来的本机地址：之后左下角显示的就是与发送方同局域网的那个 IP
     if (localAddress && !localAddress.startsWith('127.') && localAddress !== '::1') {
       this.lastSeenLocal = localAddress;
     }
     this.uploadCount += 1;
+    if (conflict === 'preserved' || conflict === 'merged') {
+      this.logger.log('warn', `冲突保护 ${rel}：${conflict === 'merged' ? '已合并日志数据' : '保留本地修改'}${backup ? `（远端版本另存 ${backup}）` : ''}`, {
+        share: share.id,
+        by: by || null,
+      });
+      return;
+    }
     if (this.uploadCount <= 20 || this.uploadCount % 50 === 0) {
       const suffix = by ? ` · 来自 ${by}` : '';
       this.logger.log('ok', `收到 ${rel}（${humanSize(size)}）${suffix}`, { share: share.id, by: by || null });
     }
+  }
+
+  _noteConflict({ share, rel, action, backup, by }) {
+    const suffix = backup ? `，另存 ${backup}` : '';
+    const text =
+      action === 'delete'
+        ? `冲突保护 ${rel}：本地文件已被修改，未跟随远端删除${suffix}`
+        : `冲突保护 ${rel}：本地文件已被修改，保留本地版本${suffix}`;
+    this.logger.log('warn', text, { share: share.id, by: by || null });
   }
 
   _noteRename({ share, from, to, by }) {
@@ -237,6 +257,7 @@ class HandoffService {
       sharePath: target,
       allowDelete: Boolean(payload.allowDelete),
       allowMkdir: payload.allowMkdir !== false,
+      protectLocal: payload.protectLocal !== false,
     });
     this.logger.log('ok', `新建共享：${share.name} → ${share.path}`, { share: share.id });
     return this.shareView(share);
@@ -278,6 +299,7 @@ class HandoffService {
       path: target,
       allowDelete: payload.allowDelete !== undefined ? Boolean(payload.allowDelete) : share.allowDelete,
       allowMkdir: payload.allowMkdir !== undefined ? Boolean(payload.allowMkdir) : share.allowMkdir,
+      protectLocal: payload.protectLocal !== undefined ? Boolean(payload.protectLocal) : share.protectLocal,
     });
     this.logger.log('ok', `已更新共享：${updated.name}`, { share: shareId });
     return this.shareView(updated);
@@ -382,6 +404,9 @@ class HandoffService {
       excludes,
     });
 
+    if (reachable.info && reachable.info.perms && !reachable.info.perms.mkdir) {
+      this.logger.log('warn', '对方共享未开启新建文件夹权限，新增子文件夹将无法同步', { link: link.id });
+    }
     if (link.mirrorDelete && reachable.info && reachable.info.perms && !reachable.info.perms.delete) {
       this.logger.log('warn', '对方共享未开启删除权限，镜像删除不会生效', { link: link.id });
     }

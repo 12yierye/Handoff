@@ -27,8 +27,8 @@ npm start
 
 ```powershell
 npm run pack           # release\win-unpacked\Handoff.exe
-npm run dist           # release\Handoff-Setup-1.0.1.exe
-npm run dist:portable  # release\Handoff-Portable-1.0.1.exe
+npm run dist           # release\Handoff-Setup-1.1.0.exe
+npm run dist:portable  # release\Handoff-Portable-1.1.0.exe
 npm run dist:all       # 安装包 + 便携版
 ```
 
@@ -48,6 +48,7 @@ npm run dist
 - 默认不删除远端；开启「同步删除」后才会跟随本地删除，空文件夹也会一起删除。
 - 重命名会同步到对方，不会留下两个名字。
 - 默认不排除任何文件，规则由用户逐条添加。
+- **本地修改保护**：共享可开启「保护本地修改」。接收端本地改过的文件不会被远端直接覆盖，远端版本另存到 `%APPDATA%\Handoff\conflicts\`；`log-data.json` 会自动按 id 合并（同一 id 以 `updatedAt` 较新者为准），与 Add-Log 兼容。
 - 大文件失败会整文件重传；需要历史版本请配合版本控制工具。
 - 左下角显示的 IP 会按路由检测（优先显示与对端同局域网的本机地址）；悬停可查看全部地址。
 - 配置和日志在 `%APPDATA%\Handoff`，日志超过 5 MB 自动轮转为 `handoff.log.1`。

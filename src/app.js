@@ -268,6 +268,7 @@ function renderShares(force = false) {
         <div class="tags">
           <span class="tag ${share.allowMkdir ? 'on' : ''}">${share.allowMkdir ? '可新建文件夹' : '仅上传文件'}</span>
           <span class="tag ${share.allowDelete ? 'warn' : ''}">${share.allowDelete ? '可删除文件' : '不可删除'}</span>
+          <span class="tag ${share.protectLocal ? 'safe' : ''}">${share.protectLocal ? '保护本地修改' : '同名直接覆盖'}</span>
         </div>
         <div class="stats">
           <div class="stat"><strong>${Number(stats.files || 0)}</strong><span>已接收文件</span></div>
@@ -711,6 +712,10 @@ function openShareForm(share = null) {
         </div>
         <div class="step-body">
           <label class="option-row">
+            <span class="option-text"><strong>保护本地修改</strong><small>本地改过的文件遇到远端不同版本时保留本地并另存远端副本；log-data.json 按 id 自动合并。</small></span>
+            <span class="switch"><input type="checkbox" id="f_protect" ${share ? (share.protectLocal ? 'checked' : '') : 'checked'} /><span class="track"></span></span>
+          </label>
+          <label class="option-row">
             <span class="option-text"><strong>新建文件夹</strong><small>允许对方在这里建子文件夹。</small></span>
             <span class="switch"><input type="checkbox" id="f_mkdir" ${share?.allowMkdir === false ? '' : 'checked'} /><span class="track"></span></span>
           </label>
@@ -727,6 +732,7 @@ function openShareForm(share = null) {
         path: $('#f_path').value.trim(),
         allowMkdir: $('#f_mkdir').checked,
         allowDelete: $('#f_del').checked,
+        protectLocal: $('#f_protect').checked,
       };
       if (editing) {
         await call('updateShare', share.id, payload);

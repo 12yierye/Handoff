@@ -284,6 +284,72 @@ async function main() {
     await waitFor(() => !fs.existsSync(path.join(mirrorDir, 'sub')), 30000, 'mirror dir delete');
     assert.ok(fs.existsSync(path.join(mirrorDir, 'keep.txt')));
 
+    // 冲突保护：接收端本地改过的网页/日志文件不被远端覆盖；log-data.json 按 id 合并
+    const safeDir = path.join(root, 'safe-site');
+    const safeLocal = path.join(root, 'safe-local');
+    fs.mkdirSync(safeDir);
+    fs.mkdirSync(safeLocal);
+    const safeShare = serviceA.createShare({ name: 'safe', path: safeDir, protectLocal: true });
+    assert.strictEqual(safeShare.protectLocal, true);
+    fs.writeFileSync(path.join(safeLocal, 'page.html'), 'remote v1', 'utf8');
+    fs.writeFileSync(
+      path.join(safeLocal, 'log-data.json'),
+      JSON.stringify({ schema: 3, updatedAt: '2026-12-24T10:00:00.000Z', members: [], entries: [{ id: 'remote-1', date: '2026-12-24', title: '远端' }], violations: [] }),
+      'utf8'
+    );
+    await serviceB2.createLink({
+      name: 'safe',
+      host: '127.0.0.1',
+      port: portA,
+      shareId: safeShare.id,
+      token: safeShare.token,
+      localDir: safeLocal,
+    });
+    await waitFor(
+      () => fs.existsSync(path.join(safeDir, 'page.html')) && fs.existsSync(path.join(safeDir, 'log-data.json')),
+      30000,
+      'safe initial sync'
+    );
+
+    // 资源机本地修改网页与日志，同时另一台电脑也做不同修改
+    fs.writeFileSync(path.join(safeDir, 'page.html'), 'resource local edit', 'utf8');
+    const localData = JSON.parse(fs.readFileSync(path.join(safeDir, 'log-data.json'), 'utf8'));
+    localData.entries.push({ id: 'local-1', date: '2026-12-24', title: '本地', updatedAt: '2026-12-24T11:00:00.000Z' });
+    localData.updatedAt = '2026-12-24T11:00:00.000Z';
+    fs.writeFileSync(path.join(safeDir, 'log-data.json'), JSON.stringify(localData, null, 2), 'utf8');
+
+    fs.writeFileSync(path.join(safeLocal, 'page.html'), 'remote v2 overwrite attempt', 'utf8');
+    const remoteData = JSON.parse(fs.readFileSync(path.join(safeLocal, 'log-data.json'), 'utf8'));
+    remoteData.entries.push({ id: 'remote-2', date: '2026-12-24', title: '远端新增', updatedAt: '2026-12-24T12:00:00.000Z' });
+    remoteData.updatedAt = '2026-12-24T12:00:00.000Z';
+    fs.writeFileSync(path.join(safeLocal, 'log-data.json'), JSON.stringify(remoteData, null, 2), 'utf8');
+
+    await waitFor(
+      () => {
+        try {
+          const merged = JSON.parse(fs.readFileSync(path.join(safeDir, 'log-data.json'), 'utf8'));
+          return merged.entries.some((e) => e.id === 'local-1') && merged.entries.some((e) => e.id === 'remote-2');
+        } catch {
+          return false;
+        }
+      },
+      30000,
+      'log-data merge on conflict'
+    );
+    await sleep(1500);
+    assert.strictEqual(fs.readFileSync(path.join(safeDir, 'page.html'), 'utf8'), 'resource local edit', '本地修改不得被覆盖');
+    const mergedData = JSON.parse(fs.readFileSync(path.join(safeDir, 'log-data.json'), 'utf8'));
+    assert.ok(mergedData.entries.some((e) => e.id === 'remote-1'), '原有远端条目保留');
+    const conflictRoot = path.join(serviceA.dataDir, 'conflicts', safeShare.id);
+    const conflictFiles = fs.readdirSync(conflictRoot, { recursive: true });
+    assert.ok(conflictFiles.some((name) => String(name).endsWith('page.html')), '远端冲突版本应另存');
+    const conflictHtml = conflictFiles.find((name) => String(name).endsWith('page.html'));
+    assert.strictEqual(fs.readFileSync(path.join(conflictRoot, conflictHtml), 'utf8'), 'remote v2 overwrite attempt');
+    assert.ok(
+      serviceA.logsSince(0).some((record) => /冲突保护/.test(record.msg)),
+      '冲突保护应写入日志'
+    );
+
     // 授权码 + 指定地址：应先用指定地址握手，不再先扫授权码里的地址
     const prioLocal = path.join(root, 'prio-local');
     fs.mkdirSync(prioLocal);

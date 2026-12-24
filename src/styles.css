@@ -425,6 +425,7 @@ button { font-family: inherit; }
 
 .tag.on { color: #a9b8cf; border-color: #26354f; background: rgba(255, 255, 255, 0.02); }
 .tag.warn { color: var(--warn); border-color: rgba(251, 191, 36, 0.24); }
+.tag.safe { color: var(--ok); border-color: rgba(52, 211, 153, 0.28); }
 
 .stats {
   display: flex;

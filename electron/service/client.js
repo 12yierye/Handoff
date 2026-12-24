@@ -147,7 +147,17 @@ class Peer {
             if (response.statusCode >= 400) {
               reject(new PeerError(errorMessage(raw, response.statusCode), response.statusCode));
             } else {
-              resolve({ size: stat.size });
+              let payload = {};
+              try {
+                payload = raw ? JSON.parse(raw) : {};
+              } catch {
+                payload = {};
+              }
+              resolve({
+                size: stat.size,
+                conflict: payload.conflict || '',
+                backup: payload.backup || '',
+              });
             }
           });
         },

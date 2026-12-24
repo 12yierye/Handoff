@@ -63,6 +63,7 @@ class State {
       if (!share.token) share.token = newToken();
       share.allowDelete = Boolean(share.allowDelete);
       share.allowMkdir = share.allowMkdir !== false;
+      share.protectLocal = share.protectLocal === true;
       share.stats = { ...emptyStats(), ...(share.stats || {}) };
     }
     for (const link of data.links) {
@@ -140,7 +141,7 @@ class State {
     return this.data.shares.find((share) => share.id === shareId) || null;
   }
 
-  addShare({ name, sharePath, allowDelete, allowMkdir }) {
+  addShare({ name, sharePath, allowDelete, allowMkdir, protectLocal }) {
     const share = {
       id: newId('sh'),
       name: name || path.basename(sharePath) || '共享文件夹',
@@ -148,6 +149,7 @@ class State {
       token: newToken(),
       allowDelete: Boolean(allowDelete),
       allowMkdir: allowMkdir !== false,
+      protectLocal: protectLocal !== false,
       createdAt: nowIso(),
       stats: emptyStats(),
     };
@@ -177,7 +179,7 @@ class State {
   updateShare(shareId, fields) {
     const share = this.getShare(shareId);
     if (!share) return null;
-    for (const key of ['name', 'path', 'allowDelete', 'allowMkdir']) {
+    for (const key of ['name', 'path', 'allowDelete', 'allowMkdir', 'protectLocal']) {
       if (Object.prototype.hasOwnProperty.call(fields, key)) share[key] = fields[key];
     }
     this.dirty = true;

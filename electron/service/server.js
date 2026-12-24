@@ -7,6 +7,7 @@ const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 
 const { normalizeRel, safeJoin } = require('./paths');
+const { sha256File, isAddLogData, mergeAddLogStores } = require('./conflict');
 
 const MAX_UPLOAD = Number(process.env.HANDOFF_MAX_MB || 8192) * 1024 * 1024;
 const MANIFEST_LIMIT = 1000000;
@@ -198,7 +199,7 @@ async function assertRealPathInside(root, target) {
   }
 }
 
-async function handleRequest({ req, res, state, onUpload, onRename }) {
+async function handleRequest({ req, res, state, conflictStore, onUpload, onRename, onConflict }) {
   const url = new URL(req.url, 'http://localhost');
   const match = url.pathname.match(ROUTE);
   if (!match) {
@@ -324,7 +325,9 @@ async function handleRequest({ req, res, state, onUpload, onRename }) {
         state,
         share,
         url,
+        conflictStore,
         onUpload,
+        onConflict,
         by: senderOf(req),
         localAddress: socketLocalAddress(req),
       });
@@ -344,7 +347,17 @@ async function handleRequest({ req, res, state, onUpload, onRename }) {
       if (info && info.isDirectory()) throw new HttpError(400, '目标是一个文件夹');
       if (info) {
         await assertRealInside(share.path, target);
+        if (share.protectLocal && conflictStore) {
+          const localHash = await sha256File(target);
+          const baseline = conflictStore.getBaseline(share.id, rel);
+          if (!baseline || baseline !== localHash) {
+            onConflict?.({ share, rel, action: 'delete', by: senderOf(req) });
+            sendJson(res, 200, { ok: true, path: rel, conflict: 'preserved' });
+            return;
+          }
+        }
         await fs.promises.unlink(target);
+        conflictStore?.removeBaseline(share.id, rel);
       }
       sendJson(res, 200, { ok: true, path: rel });
       return;
@@ -355,7 +368,18 @@ async function handleRequest({ req, res, state, onUpload, onRename }) {
   throw new HttpError(404, 'Not found');
 }
 
-async function handleUpload({ req, res, state, share, url, onUpload, by = '', localAddress = '' }) {
+async function handleUpload({
+  req,
+  res,
+  state,
+  share,
+  url,
+  conflictStore,
+  onUpload,
+  onConflict,
+  by = '',
+  localAddress = '',
+}) {
   const rawLength = req.headers['content-length'];
   const length = Number(rawLength);
   if (!Number.isFinite(length) || length < 0) throw new HttpError(411, '缺少 Content-Length');
@@ -377,32 +401,81 @@ async function handleUpload({ req, res, state, share, url, onUpload, by = '', lo
   if (existing && existing.isDirectory()) throw new HttpError(400, '目标是一个文件夹');
 
   const tmp = path.join(parent, `.handoff-${crypto.randomUUID()}.part`);
+  let conflict = '';
+  let backup = '';
   try {
     await pipeline(req, fs.createWriteStream(tmp));
-    await fs.promises.rename(tmp, dest);
+    const incomingHash = await sha256File(tmp);
+    let handled = false;
+
+    if (share.protectLocal && conflictStore && existing && existing.isFile()) {
+      const localHash = await sha256File(dest);
+      if (localHash !== incomingHash) {
+        const baseline = conflictStore.getBaseline(share.id, rel);
+        if (!baseline || baseline !== localHash) {
+          // 本地自上次同步后被修改过：绝不直接覆盖
+          try {
+            backup = conflictStore.stashConflict(share.id, rel, tmp);
+          } catch {
+            backup = '';
+          }
+          if (isAddLogData(rel)) {
+            try {
+              const localRaw = JSON.parse(await fs.promises.readFile(dest, 'utf8'));
+              const remoteRaw = JSON.parse(await fs.promises.readFile(tmp, 'utf8'));
+              const merged = mergeAddLogStores(localRaw, remoteRaw);
+              const mergeTmp = path.join(parent, `.handoff-merge-${crypto.randomUUID()}.tmp`);
+              await fs.promises.writeFile(mergeTmp, `${JSON.stringify(merged, null, 2)}\n`, 'utf8');
+              await fs.promises.rename(mergeTmp, dest);
+              conflict = 'merged';
+              conflictStore.setBaseline(share.id, rel, incomingHash);
+            } catch {
+              conflict = 'preserved';
+            }
+          } else {
+            conflict = 'preserved';
+          }
+          if (conflict === 'preserved') {
+            await fs.promises.rm(tmp, { force: true }).catch(() => {});
+          } else {
+            await fs.promises.rm(tmp, { force: true }).catch(() => {});
+          }
+          handled = true;
+        }
+      }
+    }
+
+    if (!handled) {
+      await fs.promises.rename(tmp, dest);
+      conflictStore?.setBaseline(share.id, rel, incomingHash);
+      const mtime = Number(req.headers['x-handoff-mtime']);
+      if (Number.isFinite(mtime) && mtime > 0) {
+        try {
+          const date = new Date(mtime);
+          await fs.promises.utimes(dest, date, date);
+        } catch {
+          /* mtime is best effort */
+        }
+      }
+    }
   } catch (error) {
     await fs.promises.rm(tmp, { force: true }).catch(() => {});
     throw new HttpError(400, `写入失败：${error.message}`);
   }
 
-  const mtime = Number(req.headers['x-handoff-mtime']);
-  if (Number.isFinite(mtime) && mtime > 0) {
-    try {
-      const date = new Date(mtime);
-      await fs.promises.utimes(dest, date, date);
-    } catch {
-      /* mtime is best effort */
-    }
-  }
-
   state.touchShare(share.id, length);
-  onUpload?.({ share, rel, size: length, by, localAddress });
-  sendJson(res, 200, { ok: true, path: rel, size: length });
+  onUpload?.({ share, rel, size: length, by, localAddress, conflict, backup });
+  sendJson(res, 200, {
+    ok: true,
+    path: rel,
+    size: length,
+    ...(conflict ? { conflict, backup: backup || '' } : {}),
+  });
 }
 
-function createPeerServer({ state, onUpload, onRename }) {
+function createPeerServer({ state, conflictStore, onUpload, onRename, onConflict }) {
   const server = http.createServer((req, res) => {
-    handleRequest({ req, res, state, onUpload, onRename }).catch((error) => {
+    handleRequest({ req, res, state, conflictStore, onUpload, onRename, onConflict }).catch((error) => {
       const status = error instanceof HttpError ? error.status : 500;
       const message = error instanceof HttpError ? error.message : `服务器内部错误：${error.message}`;
       try {
