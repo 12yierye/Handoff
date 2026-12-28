@@ -21,12 +21,12 @@
       <nav class="nav" aria-label="主导航">
         <button class="nav-item" data-view="receive">
           <svg class="icon" aria-hidden="true"><use href="#i-inbox"></use></svg>
-          <span class="nav-label"><strong>接收</strong><small>别人写给我</small></span>
+          <span class="nav-label"><strong>接收</strong><small>接收文件</small></span>
           <span class="nav-count" id="countReceive">0</span>
         </button>
         <button class="nav-item" data-view="send">
           <svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg>
-          <span class="nav-label"><strong>发送</strong><small>我写给对方</small></span>
+          <span class="nav-label"><strong>发送</strong><small>发送文件</small></span>
           <span class="nav-count" id="countSend">0</span>
         </button>
         <button class="nav-item" data-view="logs">
@@ -37,12 +37,6 @@
       </nav>
 
       <div class="sidebar-footer">
-        <button class="help-card" id="btnHelp">
-          <svg class="icon" aria-hidden="true"><use href="#i-help"></use></svg>
-          <span><strong>使用说明</strong><small>第一次用？点这里</small></span>
-          <svg class="icon chev" aria-hidden="true"><use href="#i-chevron"></use></svg>
-        </button>
-
         <div class="node-card" title="本机地址">
           <span class="dot" id="dot"></span>
           <div class="node-text">
@@ -62,13 +56,13 @@
     <main class="main" id="main">
       <header class="page-head">
         <div class="page-title">
-          <h2 id="pageTitle">我授权的文件夹</h2>
-          <p id="pageDesc">对方凭授权码写入这些文件夹。</p>
+          <h2 id="pageTitle">我共享的文件夹</h2>
+          <p id="pageDesc">对方用共享码写入这些文件夹。</p>
         </div>
         <div class="head-actions">
           <button class="btn primary" id="btnPrimary">
             <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
-            <span id="btnPrimaryText">授权文件夹</span>
+            <span id="btnPrimaryText">选择文件夹</span>
           </button>
         </div>
       </header>
@@ -80,17 +74,11 @@
           <div class="empty-art receive">
             <svg class="icon" aria-hidden="true"><use href="#i-inbox"></use></svg>
           </div>
-          <h3>还没有授权</h3>
-          <p>选一个文件夹，把授权码发给对方。</p>
+          <h3>还没有共享文件夹</h3>
           <button class="btn primary" data-action="newShare">
             <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
-            授权文件夹
+            选择文件夹
           </button>
-          <ol class="steps">
-            <li><span>1</span>选择文件夹</li>
-            <li><span>2</span>生成授权码</li>
-            <li><span>3</span>发给对方</li>
-          </ol>
         </div>
       </section>
 
@@ -102,16 +90,10 @@
             <svg class="icon" aria-hidden="true"><use href="#i-send"></use></svg>
           </div>
           <h3>还没有同步</h3>
-          <p>粘贴对方发来的授权码，选择本地文件夹。</p>
           <button class="btn primary" data-action="newLink">
             <svg class="icon" aria-hidden="true"><use href="#i-plus"></use></svg>
             添加同步
           </button>
-          <ol class="steps">
-            <li><span>1</span>拿到授权码</li>
-            <li><span>2</span>选本地文件夹</li>
-            <li><span>3</span>自动同步</li>
-          </ol>
         </div>
       </section>
 
@@ -134,7 +116,6 @@
             <svg class="icon" aria-hidden="true"><use href="#i-terminal"></use></svg>
           </div>
           <h3>还没有记录</h3>
-          <p>开始同步后，这里会实时显示每次接收和发送。</p>
         </div>
       </section>
     </main>
@@ -264,6 +245,7 @@
 
   <div class="toasts" id="toasts"></div>
 
+  <script src="bridge.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

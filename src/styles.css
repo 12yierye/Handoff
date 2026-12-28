@@ -1186,3 +1186,80 @@ html[data-theme="light"] .toast.error { background: #fef2f2; }
 html[data-theme="light"] .main::-webkit-scrollbar-thumb,
 html[data-theme="light"] .modal-body::-webkit-scrollbar-thumb,
 html[data-theme="light"] .log-page::-webkit-scrollbar-thumb { background: #c7d2e0; background-clip: padding-box; }
+
+
+/* ---------- 低强调必填/选填标记与就近错误 ---------- */
+.field > span .req,
+.field > span .optional {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  vertical-align: 1px;
+}
+
+.field > span .optional { color: var(--faint); }
+
+.field-error {
+  margin: 0;
+  color: #e2b4ad;
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+input.is-invalid,
+textarea.is-invalid {
+  border-color: rgba(226, 180, 173, 0.65);
+  box-shadow: 0 0 0 2px rgba(226, 180, 173, 0.08);
+}
+
+
+/* ---------- 短共享码与更新检查 ---------- */
+.share-code-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.share-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--text);
+  padding: 3px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.03);
+  user-select: all;
+}
+.share-code-note { color: var(--faint); font-size: 11px; }
+.update-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.update-head > span { color: var(--muted); font-size: 11.5px; }
+.update-status {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.update-status strong { color: var(--text); }
+.update-notes {
+  margin-top: 4px;
+  color: var(--faint);
+  font-size: 11px;
+  white-space: pre-line;
+}
+.update-status .mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  word-break: break-all;
+}

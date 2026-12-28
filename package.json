@@ -1,26 +1,26 @@
 {
   "name": "handoff",
   "productName": "Handoff",
-  "version": "1.1.0",
+  "version": "2.0.0",
   "private": true,
   "description": "组网内的实时文件直送",
   "author": "Handoff",
   "license": "MIT",
-  "main": "electron/main.js",
   "scripts": {
-    "start": "electron .",
+    "dev": "tauri dev",
+    "build": "tauri build",
+    "start": "tauri dev",
     "test": "node tests/service.test.js",
-    "pack": "electron-builder --dir",
-    "dist": "electron-builder --win nsis --x64",
-    "dist:portable": "electron-builder --win portable --x64",
-    "dist:all": "electron-builder --win nsis portable --x64"
+    "pack": "tauri build --no-bundle",
+    "dist": "tauri build"
   },
   "engines": {
     "node": ">=20"
   },
   "devDependencies": {
     "electron": "^45.6.1",
-    "electron-builder": "^26.18.0"
+    "electron-builder": "^26.18.0",
+    "@tauri-apps/cli": "^2.0.0"
   },
   "build": {
     "appId": "com.handoff.desktop",

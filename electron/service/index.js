@@ -238,7 +238,7 @@ class HandoffService {
 
   createShare(payload = {}) {
     const raw = String(payload.path || '').trim();
-    if (!raw) throw new Error('请选择要授权的文件夹');
+    if (!raw) throw new Error('请选择要共享的文件夹');
     const target = path.resolve(raw);
     if (target === path.parse(target).root) throw new Error('不能共享磁盘根目录');
     if (isInside(target, this.dataDir) || isInside(this.dataDir, target)) {
@@ -264,20 +264,20 @@ class HandoffService {
   }
 
   deleteShare(shareId) {
-    if (!this.state.removeShare(shareId)) throw new Error('授权不存在');
+    if (!this.state.removeShare(shareId)) throw new Error('共享不存在');
     this.logger.log('info', '已删除共享', { share: shareId });
   }
 
   rotateShare(shareId) {
     const share = this.state.rotateShare(shareId);
-    if (!share) throw new Error('授权不存在');
-    this.logger.log('info', '已重置授权码，旧授权码立即失效', { share: shareId });
+    if (!share) throw new Error('共享不存在');
+    this.logger.log('info', '已重置共享码，旧共享码立即失效', { share: shareId });
     return this.shareView(share);
   }
 
   updateShare(shareId, payload = {}) {
     const share = this.state.getShare(shareId);
-    if (!share) throw new Error('授权不存在');
+    if (!share) throw new Error('共享不存在');
 
     const rawPath = String(payload.path ?? share.path).trim();
     if (!rawPath) throw new Error('请选择文件夹');
@@ -307,7 +307,7 @@ class HandoffService {
 
   openSharePath(shareId) {
     const share = this.state.getShare(shareId);
-    if (!share) throw new Error('授权不存在');
+    if (!share) throw new Error('共享不存在');
     return share.path;
   }
 
@@ -328,7 +328,7 @@ class HandoffService {
       shareId = pair.shareId;
       token = pair.token;
       if (hostInput.host) {
-        // 指定了地址：不扫 IP，先用它握手，成功就直接使用；失败再按授权码里的地址逐个尝试
+        // 指定了地址：不扫 IP，先用它握手，成功就直接使用；失败再按共享码里的地址逐个尝试
         candidates.push({ host: hostInput.host, port: hostInput.port || manualPort || pair.port, manual: true });
         for (const host of pair.hosts) {
           if (host !== hostInput.host) candidates.push({ host, port: pair.port, manual: false });
@@ -341,7 +341,7 @@ class HandoffService {
       shareId = String(payload.shareId || '').trim();
       token = String(payload.token || '').trim();
       if (!hostInput.host || !shareId || !token || !port) {
-        throw new Error('请粘贴授权码，或填写地址、端口、共享 ID 和令牌');
+        throw new Error('请粘贴共享码');
       }
       candidates.push({ host: hostInput.host, port, manual: true });
     }

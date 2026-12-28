@@ -28,20 +28,20 @@ const app = {
 
 const VIEWS = {
   receive: {
-    title: '我授权的文件夹',
-    desc: '对方凭授权码写入这些文件夹。',
-    primary: '授权文件夹',
+    title: '我共享的文件夹',
+    desc: '对方用共享码写入这些文件夹。',
+    primary: '选择文件夹',
     icon: '#i-inbox',
   },
   send: {
-    title: '我同步给对方的文件夹',
-    desc: '本地改动自动发送到对方文件夹。',
+    title: '发送的文件夹',
+    desc: '本地改动自动发送给对方。',
     primary: '添加同步',
     icon: '#i-send',
   },
   logs: {
     title: '传输记录',
-    desc: '接收、发送和异常。',
+    desc: '接收与发送记录。',
     primary: null,
     icon: '#i-terminal',
   },
@@ -237,7 +237,7 @@ function renderShares(force = false) {
   const files = shares.reduce((sum, share) => sum + Number(share.stats?.files || 0), 0);
   const bytes = shares.reduce((sum, share) => sum + Number(share.stats?.bytes || 0), 0);
   $('#receiveSummary').textContent = shares.length
-    ? `${shares.length} 个授权文件夹 · 已接收 ${files} 个文件 · ${fmtSize(bytes)}`
+    ? `${shares.length} 个共享 · 已接收 ${files} 个文件 · ${fmtSize(bytes)}`
     : '';
   $('#shareEmpty').classList.toggle('hidden', shares.length > 0);
 
@@ -265,10 +265,10 @@ function renderShares(force = false) {
           </div>
           <span class="pill ${active ? 'ok' : 'idle'}"><span class="pill-dot"></span>${active ? '已接收' : '等待对方'}</span>
         </div>
-        <div class="tags">
-          <span class="tag ${share.allowMkdir ? 'on' : ''}">${share.allowMkdir ? '可新建文件夹' : '仅上传文件'}</span>
-          <span class="tag ${share.allowDelete ? 'warn' : ''}">${share.allowDelete ? '可删除文件' : '不可删除'}</span>
-          <span class="tag ${share.protectLocal ? 'safe' : ''}">${share.protectLocal ? '保护本地修改' : '同名直接覆盖'}</span>
+        <div class="share-code-row">
+          <span class="share-code" title="共享码">${esc(share.pair || '—')}</span>
+          <span class="share-code-note">共享码</span>
+          ${share.allowDelete ? '<span class="tag warn">可删除</span>' : ''}
         </div>
         <div class="stats">
           <div class="stat"><strong>${Number(stats.files || 0)}</strong><span>已接收文件</span></div>
@@ -276,7 +276,7 @@ function renderShares(force = false) {
           <div class="stat"><strong>${relTime(stats.lastAt)}</strong><span>最近活动</span></div>
         </div>
         <div class="card-actions">
-          <button class="btn primary sm" data-action="copyPair" data-id="${id}" ${pairDisabled} title="${share.pair ? '复制授权码' : '没有检测到可用网络地址'}">${icon('#i-copy')}复制授权码</button>
+          <button class="btn primary sm" data-action="copyPair" data-id="${id}" ${pairDisabled} title="${share.pair ? '复制共享码' : '没有可用地址'}">${icon('#i-copy')}复制共享码</button>
           <button class="btn ghost sm" data-action="openShare" data-id="${id}">${icon('#i-folder')}打开文件夹</button>
           <button class="icon-btn menu-btn" data-action="menuShare" data-id="${id}" title="更多操作">${icon('#i-more')}</button>
         </div>
@@ -473,6 +473,24 @@ function showFormError(message) {
   box.scrollIntoView({ block: 'nearest' });
 }
 
+function setFieldError(target, message) {
+  const input = typeof target === 'string' ? document.getElementById(target) : target;
+  if (!input) {
+    showFormError(message);
+    return;
+  }
+  const field = input.closest('.field') || input.parentElement;
+  let box = field ? field.querySelector('.field-error') : null;
+  if (!box && field) {
+    box = document.createElement('p');
+    box.className = 'field-error';
+    field.appendChild(box);
+  }
+  if (box) box.textContent = message;
+  input.classList.add('is-invalid');
+  input.focus();
+}
+
 function confirmModal({ title, subtitle = '', message, okText = '确定', iconName = '#i-alert' }) {
   return new Promise((resolve) => {
     openModal({
@@ -526,77 +544,11 @@ function collectExcludes() {
   return $$('#excludeList input').map((input) => input.value.trim()).filter(Boolean);
 }
 
-function infoRow(label, value, help) {
-  return `
-    <div class="info-row">
-      <div class="info-head">
-        <strong>${esc(label)}</strong>
-        <button type="button" class="btn ghost sm" data-copy-info>复制</button>
-      </div>
-      <code>${esc(value)}</code>
-      <p class="hint">${esc(help)}</p>
-    </div>`;
-}
-
-function openShareInfo(share) {
-  const data = app.data || {};
-  const addresses = data.addresses || [];
-  const host = data.displayAddress || addresses[0] || '未检测到地址';
-  const port = data.port || '';
-  openModal({
-    title: '连接信息',
-    subtitle: '一般直接发授权码；对方无法粘贴授权码时，才需要手动填写这些信息。',
-    iconName: '#i-info',
-    hideCancel: true,
-    okText: '完成',
-    body: `
-      ${infoRow('地址', host, '对方连接这台电脑时使用。')}
-      ${infoRow('端口', port, '和地址一起填写。')}
-      ${infoRow('共享 ID', share.id, '用来定位这个授权的文件夹。')}
-      ${infoRow('令牌', share.token, '写入凭证，等同于这个文件夹的密码。')}
-      <p class="hint">这些信息和授权码同等重要，只发给要合作的人。重新生成授权码后，令牌会变化。</p>`,
-    onOk: async () => true,
-  });
-}
-
-function openHelp() {
-  openModal({
-    title: '使用说明',
-    subtitle: '两台机器都打开 Handoff。',
-    iconName: '#i-help',
-    hideCancel: true,
-    okText: '知道了',
-    body: `
-      <div class="help-grid">
-        <div class="help-col">
-          <h4>${icon('#i-inbox')}别人发给我</h4>
-          <ol>
-            <li>在「接收」页授权文件夹</li>
-            <li>复制授权码发给对方</li>
-            <li>对方选择本地文件夹</li>
-          </ol>
-        </div>
-        <div class="help-col send">
-          <h4>${icon('#i-send')}我发给别人</h4>
-          <ol>
-            <li>拿到对方的授权码</li>
-            <li>在「发送」页添加同步</li>
-            <li>选择本地文件夹</li>
-          </ol>
-        </div>
-      </div>
-      <p class="hint">授权码等同于这个文件夹的密码。关闭窗口会最小化到托盘继续同步，可在「设置」里改成直接退出、切换主题或修改节点名称。</p>`,
-    onOk: async () => true,
-  });
-}
-
 function syncSettingsControls() {
   const draft = app.settingsDraft;
   if (!draft) return;
   $$('#s_theme [data-theme-opt]').forEach((btn) => btn.classList.toggle('active', btn.dataset.themeOpt === draft.theme));
   $$('#s_close [data-close-opt]').forEach((btn) => btn.classList.toggle('active', btn.dataset.closeOpt === draft.closeAction));
-  const tipRow = $('#s_tipRow');
-  if (tipRow) tipRow.classList.toggle('dim', draft.closeAction === 'quit');
 }
 
 function openSettings() {
@@ -612,68 +564,59 @@ function openSettings() {
   const active = (flag) => (flag ? 'active' : '');
   openModal({
     title: '设置',
-    subtitle: '外观、关闭行为和本机信息。',
     iconName: '#i-settings',
     okText: '保存',
     body: `
-      <div class="form-step">
-        <div class="step-head"><div><strong>外观</strong><small>切换主题，立即预览。</small></div></div>
-        <div class="step-body">
-          <div class="field">
-            <span>主题</span>
-            <div class="seg" id="s_theme">
-              <button type="button" data-theme-opt="dark" class="${active(app.settingsDraft.theme === 'dark')}">深色</button>
-              <button type="button" data-theme-opt="light" class="${active(app.settingsDraft.theme === 'light')}">浅色</button>
-              <button type="button" data-theme-opt="system" class="${active(app.settingsDraft.theme === 'system')}">跟随系统</button>
-            </div>
-          </div>
+      <div class="field">
+        <span>主题</span>
+        <div class="seg" id="s_theme">
+          <button type="button" data-theme-opt="dark" class="${active(app.settingsDraft.theme === 'dark')}">深色</button>
+          <button type="button" data-theme-opt="light" class="${active(app.settingsDraft.theme === 'light')}">浅色</button>
+          <button type="button" data-theme-opt="system" class="${active(app.settingsDraft.theme === 'system')}">跟随系统</button>
         </div>
       </div>
-      <div class="form-step">
-        <div class="step-head"><div><strong>窗口</strong><small>点窗口右上角关闭按钮时的行为。</small></div></div>
-        <div class="step-body">
-          <div class="field">
-            <span>关闭窗口时</span>
-            <div class="seg" id="s_close">
-              <button type="button" data-close-opt="tray" class="${active(app.settingsDraft.closeAction === 'tray')}">最小化到托盘</button>
-              <button type="button" data-close-opt="quit" class="${active(app.settingsDraft.closeAction === 'quit')}">直接退出</button>
-            </div>
-          </div>
-          <label class="option-row" id="s_tipRow">
-            <span class="option-text"><strong>关闭到托盘时提醒</strong><small>第一次最小化到托盘时弹一次提示，可在提示里勾选不再提醒。</small></span>
-            <span class="switch"><input type="checkbox" id="s_tip" ${settings.trayTipDismissed ? '' : 'checked'} /><span class="track"></span></span>
-          </label>
+      <div class="field">
+        <span>关闭窗口时</span>
+        <div class="seg" id="s_close">
+          <button type="button" data-close-opt="tray" class="${active(app.settingsDraft.closeAction === 'tray')}">最小化到托盘</button>
+          <button type="button" data-close-opt="quit" class="${active(app.settingsDraft.closeAction === 'quit')}">直接退出</button>
         </div>
       </div>
-      <div class="form-step">
-        <div class="step-head"><div><strong>本机</strong><small>对方收到文件时，日志里会显示这个名称。</small></div></div>
-        <div class="step-body">
-          <label class="field"><span>节点名称</span><input id="s_node" type="text" maxlength="32" value="${esc(settings.nodeName || '')}" placeholder="例如：小王的电脑" /></label>
+      <label class="field">
+        <span>设备名称 <span class="optional">选填</span></span>
+        <input id="s_node" type="text" maxlength="32" value="${esc(settings.nodeName || '')}" placeholder="默认使用电脑名称" />
+      </label>
+      <div class="field">
+        <div class="update-head">
+          <span>检查更新 <span class="optional">当前 v${esc((app.info && app.info.version) || (data.version || ''))}</span></span>
+          <button type="button" class="btn ghost sm" id="s_checkUpdate">检查更新</button>
         </div>
+        <div class="update-status" id="s_updateStatus">使用 GitHub 与内置镜像检查</div>
       </div>
-      <div class="form-step">
-        <div class="step-head"><div><strong>数据</strong></div></div>
-        <div class="step-body">
-          <div class="input-row">
-            <input id="s_datadir" type="text" value="${esc(data.dataDir || '')}" readonly />
-            <button type="button" class="btn ghost" id="s_openDir">打开</button>
-          </div>
+      <details class="advanced">
+        <summary>${icon('#i-chevron')}镜像与代理</summary>
+        <div class="advanced-body">
+          <label class="field"><span>代理 <span class="optional">留空</span></span><input id="s_proxy" type="text" value="${esc((settings.update && settings.update.proxy) || '')}" placeholder="http://127.0.0.1:7890" /></label>
+          <label class="field"><span>自定义镜像 <span class="optional">每行一个</span></span><textarea id="s_mirrors" rows="3" placeholder="https://example.com/">${esc(((settings.update && settings.update.mirrors) || []).join('\n'))}</textarea></label>
         </div>
-      </div>
-      <p class="hint about-line">Handoff <strong>v${esc((app.info && app.info.version) || '')}</strong> · 组网内实时文件直送</p>`,
+      </details>`,
     onOk: async () => {
       const draft = app.settingsDraft || {};
       const saved = await call('updateSettings', {
         theme: draft.theme,
         closeAction: draft.closeAction,
-        trayTipDismissed: !$('#s_tip').checked,
         nodeName: $('#s_node').value.trim(),
+        trayTipDismissed: app.data && app.data.settings ? app.data.settings.trayTipDismissed === true : true,
+        update: {
+          proxy: ($('#s_proxy') && $('#s_proxy').value.trim()) || '',
+          mirrors: ($('#s_mirrors') && $('#s_mirrors').value.split(/\r?\n/).map((line) => line.trim()).filter(Boolean)) || [],
+        },
       });
       app.settingsDraft = null;
       app.modalCleanup = null;
       applyTheme(saved.theme);
       await refreshState(true);
-      toast('设置已保存');
+      toast('已保存');
       return true;
     },
   });
@@ -682,57 +625,82 @@ function openSettings() {
     applyTheme(savedTheme);
   };
   syncSettingsControls();
+  bindUpdateControls();
+}
+
+function bindUpdateControls() {
+  const button = $('#s_checkUpdate');
+  const status = $('#s_updateStatus');
+  if (!button || !status) return;
+  let info = null;
+  const setStatus = (html) => { status.innerHTML = html; };
+  const runDownload = async (asset, sha) => {
+    if (!asset) {
+      setStatus('该版本没有可下载的 Windows 安装包');
+      return;
+    }
+    setStatus(`正在下载 ${esc(asset.name)}…`);
+    try {
+      const result = await call('downloadUpdate', asset.name, asset.url, sha ? sha.url : '');
+      setStatus(`下载完成并通过 SHA-256 校验，已打开所在文件夹：<span class="mono">${esc(result.path)}</span>`);
+    } catch (error) {
+      setStatus(`下载失败：${esc(cleanError(error))}`);
+    }
+  };
+  button.addEventListener('click', async () => {
+    button.disabled = true;
+    setStatus('正在检查更新…');
+    try {
+      info = await call('checkUpdate');
+      if (!info.hasUpdate) {
+        setStatus(`已是最新版本 v${esc(info.current)}`);
+        return;
+      }
+      setStatus(`<strong>发现新版本 v${esc(info.latest)}</strong> <button type="button" class="btn primary sm" id="s_downloadUpdate">下载更新</button><div class="update-notes">${esc((info.notes || '').slice(0, 240))}</div>`);
+      const downloadBtn = $('#s_downloadUpdate');
+      if (downloadBtn) downloadBtn.addEventListener('click', () => runDownload(info.asset, info.shaAsset));
+    } catch (error) {
+      setStatus(`检查失败：${esc(cleanError(error))}`);
+    } finally {
+      button.disabled = false;
+    }
+  });
 }
 
 function openShareForm(share = null) {
   const editing = Boolean(share);
   openModal({
-    title: editing ? '编辑授权' : '授权文件夹',
-    subtitle: editing ? '修改文件夹或权限。' : '对方凭授权码写入这个文件夹。',
+    title: editing ? '编辑共享' : '选择文件夹',
     iconName: '#i-inbox',
-    okText: editing ? '保存' : '创建并复制授权码',
+    okText: editing ? '保存' : '生成共享码',
     body: `
-      <div class="form-step">
-        <div class="step-head">
-          <span class="step-num">1</span>
-          <div><strong>文件夹</strong><small>对方只能访问这个文件夹。</small></div>
+      <label class="field">
+        <span>文件夹 <span class="req">必填</span></span>
+        <div class="input-row">
+          <input id="f_path" type="text" value="${esc(share?.path || '')}" placeholder="选择要共享的文件夹" />
+          <button type="button" class="btn ghost" data-browse="f_path">${icon('#i-folder')}选择</button>
         </div>
-        <div class="step-body">
-          <div class="input-row">
-            <input id="f_path" type="text" value="${esc(share?.path || '')}" placeholder="D:\\要接收的文件夹" />
-            <button type="button" class="btn ghost" data-browse="f_path">${icon('#i-folder')}浏览…</button>
-          </div>
-          <label class="field"><span>名称（可空）</span><input id="f_name" type="text" value="${esc(share?.name || '')}" placeholder="默认使用文件夹名" /></label>
+      </label>
+      <details class="advanced" ${editing ? 'open' : ''}>
+        <summary>${icon('#i-chevron')}更多</summary>
+        <div class="advanced-body">
+          <label class="field"><span>名称 <span class="optional">选填</span></span><input id="f_name" type="text" value="${esc(share?.name || '')}" placeholder="默认使用文件夹名" /></label>
         </div>
-      </div>
-      <div class="form-step">
-        <div class="step-head">
-          <span class="step-num">2</span>
-          <div><strong>对方权限</strong></div>
-        </div>
-        <div class="step-body">
-          <label class="option-row">
-            <span class="option-text"><strong>保护本地修改</strong><small>本地改过的文件遇到远端不同版本时保留本地并另存远端副本；log-data.json 按 id 自动合并。</small></span>
-            <span class="switch"><input type="checkbox" id="f_protect" ${share ? (share.protectLocal ? 'checked' : '') : 'checked'} /><span class="track"></span></span>
-          </label>
-          <label class="option-row">
-            <span class="option-text"><strong>新建文件夹</strong><small>允许对方在这里建子文件夹。</small></span>
-            <span class="switch"><input type="checkbox" id="f_mkdir" ${share?.allowMkdir === false ? '' : 'checked'} /><span class="track"></span></span>
-          </label>
-          <label class="option-row">
-            <span class="option-text"><strong>删除文件</strong><small>允许对方删除这里的文件。</small></span>
-            <span class="switch"><input type="checkbox" id="f_del" ${share?.allowDelete ? 'checked' : ''} /><span class="track"></span></span>
-          </label>
-        </div>
-      </div>
-      <p class="hint">${editing ? '修改后立即生效。' : '创建后自动复制授权码。'}</p>`,
+      </details>
+      <label class="option-row">
+        <span class="option-text"><strong>允许删除文件</strong></span>
+        <span class="switch"><input type="checkbox" id="f_del" ${share?.allowDelete ? 'checked' : ''} /><span class="track"></span></span>
+      </label>`,
     onOk: async () => {
+      const path = $('#f_path').value.trim();
+      if (!path) {
+        setFieldError('f_path', '请选择文件夹');
+        return false;
+      }
       const payload = {
         name: $('#f_name').value.trim(),
-        path: $('#f_path').value.trim(),
-        allowMkdir: $('#f_mkdir').checked,
+        path,
         allowDelete: $('#f_del').checked,
-        protectLocal: $('#f_protect').checked,
       };
       if (editing) {
         await call('updateShare', share.id, payload);
@@ -745,7 +713,7 @@ function openShareForm(share = null) {
       if (created && created.pair) {
         try {
           await call('copyText', created.pair);
-          toast('已创建，授权码已复制');
+          toast('共享码已复制');
         } catch {
           toast('已创建');
         }
@@ -760,82 +728,62 @@ function openShareForm(share = null) {
 function openLinkForm() {
   openModal({
     title: '添加同步',
-    subtitle: '粘贴授权码，选择本地文件夹。',
     iconName: '#i-send',
     tone: 'send',
     okText: '开始同步',
     body: `
-      <div class="form-step">
-        <div class="step-head">
-          <span class="step-num">1</span>
-          <div><strong>授权码</strong><small>由对方在「接收」页复制。</small></div>
+      <label class="field">
+        <span>设备地址 <span class="req">必填</span></span>
+        <input id="f_host" type="text" placeholder="192.168.1.10 或 IP:端口" />
+      </label>
+      <label class="field">
+        <span>共享码 <span class="req">必填</span></span>
+        <input id="f_pair" type="text" maxlength="9" placeholder="XXXX-XXXX" autocomplete="off" />
+      </label>
+      <label class="field">
+        <span>本地文件夹 <span class="req">必填</span></span>
+        <div class="input-row">
+          <input id="f_local" type="text" placeholder="选择要发送的文件夹" />
+          <button type="button" class="btn ghost" data-browse="f_local">${icon('#i-folder')}选择</button>
         </div>
-        <div class="step-body">
-          <textarea id="f_pair" placeholder="粘贴授权码"></textarea>
-          <div class="field">
-            <span>指定地址（可选）<small>填了就先连它，握手成功直接使用，不再逐个尝试授权码里的地址</small></span>
-            <div class="input-row">
-              <input id="f_host" type="text" placeholder="留空则自动尝试授权码里的地址" />
-              <input id="f_port" type="text" class="port-input" placeholder="端口（可选）" />
-            </div>
-          </div>
-          <details class="advanced">
-            <summary>${icon('#i-chevron')}没有授权码？手动填写共享 ID / 令牌</summary>
-            <div class="advanced-body">
-              <p class="hint">手动连接时：填好上面的地址和端口，再填对方「接收」页卡片「⋯」→「连接信息」里的共享 ID 和令牌。</p>
-              <div class="input-row">
-                <label class="field" style="flex:1"><span>共享 ID<small>定位授权文件夹</small></span><input id="f_sid" type="text" placeholder="sh_xxxx" /></label>
-                <label class="field" style="flex:1"><span>令牌<small>写入凭证</small></span><input id="f_token" type="text" placeholder="令牌" /></label>
-              </div>
-            </div>
-          </details>
-        </div>
-      </div>
-      <div class="form-step">
-        <div class="step-head">
-          <span class="step-num">2</span>
-          <div><strong>本地文件夹</strong><small>这个文件夹的内容会发送给对方。</small></div>
-        </div>
-        <div class="step-body">
-          <div class="input-row">
-            <input id="f_local" type="text" placeholder="D:\\要发送的文件夹" />
-            <button type="button" class="btn ghost" data-browse="f_local">${icon('#i-folder')}浏览…</button>
-          </div>
-          <label class="field"><span>名称（可空）</span><input id="f_name" type="text" placeholder="例如：发给小王" /></label>
-        </div>
-      </div>
-      <div class="form-step">
-        <div class="step-head">
-          <span class="step-num">3</span>
-          <div><strong>选项</strong></div>
-        </div>
-        <div class="step-body">
-          <label class="field"><span>子目录（可空）</span><input id="f_sub" type="text" placeholder="可选" /></label>
+      </label>
+      <details class="advanced">
+        <summary>${icon('#i-chevron')}更多</summary>
+        <div class="advanced-body">
+          <label class="field"><span>名称 <span class="optional">选填</span></span><input id="f_name" type="text" placeholder="默认使用文件夹名" /></label>
+          <label class="field"><span>子目录 <span class="optional">选填</span></span><input id="f_sub" type="text" placeholder="同步到对方子目录" /></label>
           <label class="option-row">
-            <span class="option-text"><strong>同步删除</strong><small>本地删除时，同时删除对方已同步的文件。</small></span>
+            <span class="option-text"><strong>同步删除</strong></span>
             <span class="switch"><input type="checkbox" id="f_mirror" /><span class="track"></span></span>
           </label>
           ${excludesEditor()}
         </div>
-      </div>`,
+      </details>`,
     onOk: async () => {
-      const pair = $('#f_pair').value.trim();
       const host = $('#f_host').value.trim();
-      const portText = $('#f_port').value.trim();
+      const pair = $('#f_pair').value.trim();
+      const localDir = $('#f_local').value.trim();
+      if (!host) {
+        setFieldError('f_host', '请填写设备地址');
+        return false;
+      }
+      if (!/^[A-Za-z0-9]{4}-?[A-Za-z0-9]{4}$/.test(pair)) {
+        setFieldError('f_pair', '请输入 8 位共享码');
+        return false;
+      }
+      if (!localDir) {
+        setFieldError('f_local', '请选择本地文件夹');
+        return false;
+      }
       const payload = {
+        host,
         name: $('#f_name').value.trim(),
-        localDir: $('#f_local').value.trim(),
+        localDir,
         remoteSubdir: $('#f_sub').value.trim(),
         mirrorDelete: $('#f_mirror').checked,
         excludes: collectExcludes(),
+        pair,
       };
-      if (pair) payload.pair = pair;
-      if (host) payload.host = host;
-      if (portText) payload.port = Number(portText);
-      if (!pair) {
-        payload.shareId = $('#f_sid').value.trim();
-        payload.token = $('#f_token').value.trim();
-      }
       await call('createLink', payload);
       await refreshState(true);
       toast('已开始同步');
@@ -847,43 +795,38 @@ function openLinkForm() {
 function openLinkEditForm(link) {
   openModal({
     title: '编辑同步',
-    subtitle: '修改文件夹或选项。',
     iconName: '#i-send',
     tone: 'send',
     okText: '保存',
     body: `
-      <div class="form-step">
-        <div class="step-head">
-          <span class="step-num">1</span>
-          <div><strong>本地文件夹</strong></div>
+      <label class="field">
+        <span>本地文件夹 <span class="req">必填</span></span>
+        <div class="input-row">
+          <input id="f_local" type="text" value="${esc(link.localDir)}" placeholder="选择要发送的文件夹" />
+          <button type="button" class="btn ghost" data-browse="f_local">${icon('#i-folder')}选择</button>
         </div>
-        <div class="step-body">
-          <div class="input-row">
-            <input id="f_local" type="text" value="${esc(link.localDir)}" placeholder="D:\\要发送的文件夹" />
-            <button type="button" class="btn ghost" data-browse="f_local">${icon('#i-folder')}浏览…</button>
-          </div>
-          <label class="field"><span>名称（可空）</span><input id="f_name" type="text" value="${esc(link.name)}" placeholder="例如：发给小王" /></label>
-        </div>
-      </div>
-      <div class="form-step">
-        <div class="step-head">
-          <span class="step-num">2</span>
-          <div><strong>选项</strong></div>
-        </div>
-        <div class="step-body">
-          <label class="field"><span>子目录（可空）</span><input id="f_sub" type="text" value="${esc(link.remoteSubdir || '')}" placeholder="可选" /></label>
+      </label>
+      <details class="advanced">
+        <summary>${icon('#i-chevron')}更多</summary>
+        <div class="advanced-body">
+          <label class="field"><span>名称 <span class="optional">选填</span></span><input id="f_name" type="text" value="${esc(link.name)}" placeholder="默认使用文件夹名" /></label>
+          <label class="field"><span>子目录 <span class="optional">选填</span></span><input id="f_sub" type="text" value="${esc(link.remoteSubdir || '')}" placeholder="同步到对方子目录" /></label>
           <label class="option-row">
-            <span class="option-text"><strong>同步删除</strong><small>本地删除时，同时删除对方已同步的文件。</small></span>
+            <span class="option-text"><strong>同步删除</strong></span>
             <span class="switch"><input type="checkbox" id="f_mirror" ${link.mirrorDelete ? 'checked' : ''} /><span class="track"></span></span>
           </label>
           ${excludesEditor(link.excludes || [])}
         </div>
-      </div>
-      <p class="hint">保存后会重新同步。</p>`,
+      </details>`,
     onOk: async () => {
+      const localDir = $('#f_local').value.trim();
+      if (!localDir) {
+        setFieldError('f_local', '请选择本地文件夹');
+        return false;
+      }
       await call('updateLink', link.id, {
         name: $('#f_name').value.trim(),
-        localDir: $('#f_local').value.trim(),
+        localDir,
         remoteSubdir: $('#f_sub').value.trim(),
         mirrorDelete: $('#f_mirror').checked,
         excludes: collectExcludes(),
@@ -898,21 +841,20 @@ function openLinkEditForm(link) {
 function openMkdirForm(link) {
   openModal({
     title: '新建远端文件夹',
-    subtitle: `在「${link.name}」下创建。`,
     iconName: '#i-folder-plus',
     okText: '创建',
     body: `
-      <div class="form-step">
-        <div class="step-head">
-          <span class="step-num">1</span>
-          <div><strong>文件夹</strong><small>位置：${esc(link.remoteSubdir || '根目录')}</small></div>
-        </div>
-        <div class="step-body">
-          <input id="f_dir" type="text" placeholder="例如 feature/ui" />
-        </div>
-      </div>`,
+      <label class="field">
+        <span>文件夹名 <span class="req">必填</span></span>
+        <input id="f_dir" type="text" placeholder="例如 feature/ui" />
+      </label>`,
     onOk: async () => {
-      await call('mkdirRemote', link.id, $('#f_dir').value.trim());
+      const value = $('#f_dir').value.trim();
+      if (!value) {
+        setFieldError('f_dir', '请填写文件夹名');
+        return false;
+      }
+      await call('mkdirRemote', link.id, value);
       toast('已创建');
       return true;
     },
@@ -934,14 +876,6 @@ async function handleAction(action, id, anchor) {
       openLinkForm();
       return;
     }
-    if (action === 'help') {
-      openHelp();
-      return;
-    }
-    if (action === 'shareInfo' && share) {
-      openShareInfo(share);
-      return;
-    }
     if (action === 'editShare' && share) {
       openShareForm(share);
       return;
@@ -956,7 +890,7 @@ async function handleAction(action, id, anchor) {
         return;
       }
       await call('copyText', share.pair);
-      toast('授权码已复制');
+      toast('共享码已复制');
       return;
     }
     if (action === 'openShare') {
@@ -965,10 +899,10 @@ async function handleAction(action, id, anchor) {
     }
     if (action === 'rotateShare') {
       const ok = await confirmModal({
-        title: '重新生成授权码？',
-        subtitle: '旧授权码会立即失效。',
-        message: '用旧授权码的对方需要重新获取新码，才能继续同步。',
-        okText: '重新生成',
+        title: '重置共享码？',
+        subtitle: '旧共享码会立即失效。',
+        message: '对方需要重新获取共享码。',
+        okText: '重置共享码',
       });
       if (!ok) return;
       const updated = await call('rotateShare', id);
@@ -976,26 +910,26 @@ async function handleAction(action, id, anchor) {
       if (updated && updated.pair) {
         try {
           await call('copyText', updated.pair);
-          toast('新授权码已生成并复制');
+          toast('新共享码已生成并复制');
         } catch {
-          toast('授权码已重新生成');
+          toast('共享码已重新生成');
         }
       } else {
-        toast('授权码已重新生成');
+        toast('共享码已重新生成');
       }
       return;
     }
     if (action === 'deleteShare') {
       const ok = await confirmModal({
-        title: '停止授权？',
-        subtitle: '不会删除磁盘上的文件。',
-        message: '对方将无法再写入这个文件夹，已有文件保留。',
-        okText: '停止授权',
+        title: '停止共享？',
+        subtitle: '不会删除磁盘文件。',
+        message: '对方将无法再写入此文件夹。',
+        okText: '停止共享',
       });
       if (!ok) return;
       await call('deleteShare', id);
       await refreshState(true);
-      toast('已停止授权');
+      toast('已停止共享');
       return;
     }
     if (action === 'toggleLink' && link) {
@@ -1035,10 +969,9 @@ async function handleAction(action, id, anchor) {
     }
     if (action === 'menuShare' && anchor) {
       openContextMenu(anchor, id, [
-        { action: 'shareInfo', label: '连接信息', icon: '#i-info' },
         { action: 'editShare', label: '编辑', icon: '#i-edit' },
-        { action: 'rotateShare', label: '重新生成授权码', icon: '#i-refresh' },
-        { action: 'deleteShare', label: '停止授权', icon: '#i-trash', danger: true },
+        { action: 'rotateShare', label: '重置共享码', icon: '#i-refresh' },
+        { action: 'deleteShare', label: '停止共享', icon: '#i-trash', danger: true },
       ]);
       return;
     }
@@ -1096,7 +1029,6 @@ $('#btnPrimary').addEventListener('click', () => {
   else if (app.view === 'send') openLinkForm();
 });
 
-$('#btnHelp').addEventListener('click', openHelp);
 $('#btnSettings').addEventListener('click', openSettings);
 
 function flushPendingCards() {
@@ -1198,12 +1130,6 @@ document.addEventListener('click', async (event) => {
   if (browseButton) {
     event.preventDefault();
     browse(browseButton.dataset.browse).catch((error) => toast(cleanError(error), 'error'));
-    return;
-  }
-
-  if (event.target.closest('#s_openDir')) {
-    event.preventDefault();
-    call('openDataDir').catch((error) => toast(cleanError(error), 'error'));
     return;
   }
 

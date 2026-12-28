@@ -248,7 +248,9 @@ async function main() {
     assert.strictEqual(savedSettings.nodeName, '测试发送端');
     assert.throws(() => serviceB2.updateSettings({ theme: 'blue' }), /主题/);
     assert.throws(() => serviceB2.updateSettings({ closeAction: 'hide' }), /关闭行为/);
-    assert.throws(() => serviceB2.updateSettings({ nodeName: '   ' }), /节点名称/);
+    const fallbackName = serviceB2.updateSettings({ nodeName: '   ' }).nodeName;
+    assert.ok(fallbackName && fallbackName.length <= 32, '空的设备名称应回退到系统主机名');
+    serviceB2.updateSettings({ nodeName: '测试发送端' });
     assert.strictEqual(serviceB2.getState().settings.nodeName, '测试发送端');
 
     const mirrorShare = serviceA.createShare({ name: 'mirror', path: mirrorDir, allowDelete: true });

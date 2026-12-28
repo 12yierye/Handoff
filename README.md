@@ -1,64 +1,54 @@
-# Handoff
+# Handoff 2
 
-在已组网的机器之间实时同步文件夹。双方都打开 Handoff，一方授权文件夹，另一方粘贴授权码，改动会自动同步。
-
-![接收页](docs/screenshot.png)
+组网内的实时文件直送。**Handoff 2.0** 已迁移到 **Tauri 2 + Rust**，保留原有 HTML/CSS/JS 界面与使用方式，体积更小、启动更快；日志相关能力由 [Bit-Logger](https://github.com/12yierye/Bit-Logger) 提供，Handoff 继续专注通用文件传输。
 
 ## 使用
 
+- **接收**：选择一个文件夹共享，生成 8 位共享码（`XXXX-XXXX`），发给对方。每个共享目录一个短码，默认启用且不能关闭；只能“重置共享码”或停止共享。
+- **发送**：添加同步 → 填写设备地址（IP，可带端口）→ 输入对方共享码 → 选择本地文件夹。
+- 共享码由指定 IP 的 Handoff 直接解析，不再使用旧版的长共享码；**Handoff 1.x 与新协议不互通**，多台设备请统一升级到 2.0。
+- 卡片「⋯」可编辑、重置共享码或停止共享；更新请在左下角「设置 → 检查更新」。
+- 默认关闭窗口最小化到托盘继续同步；可在「设置」里改成直接退出、切换主题、修改设备名称。
+- 第一次运行需要让 Windows 防火墙放行；默认端口 8787。
+
+## 更新检查
+
+设置里有「检查更新」：启动后 24 小时内静默检查一次，也可手动检查。从 GitHub Releases 获取版本，下载按 GitHub → 自定义镜像 → 内置镜像顺序回退，校验 SHA-256 后打开安装包所在文件夹，由你运行安装。
+
+内置 3 个镜像站，可在设置中增加自定义镜像和 HTTP 代理（默认留空）。
+
+## 冲突保护
+
+共享可开启「保护本地修改」：
+
+- 本地未修改：正常接收远端覆盖。
+- 本地已修改且远端版本不同：保留本地文件，远端版本另存到 `%APPDATA%\Handoff\conflicts\<shareId>\`。
+- `log-data.json` 冲突时按记录 `id` 与 `updatedAt` 自动合并。
+- 远端删除遇到本地已修改文件时保留本地。
+
+## 协议
+
+- 共享码：8 位大写字母与数字（去除易混淆字符），格式 `XXXX-XXXX`。
+- `POST /api/v1/resolve`：提交共享码换取共享信息与写入凭证。
+- `/api/v1/shares/{shareId}/{ping|manifest|mkdir|rmdir|rename|file}`：读取清单、上传、下载（`GET file?path=`）、删除等。
+- 默认端口 8787。
+
+## 数据目录
+
+`%APPDATA%\Handoff\`：`config.json`、`handoff.log`、`baselines/`、`conflicts/`、`link-index-*.json`。升级后沿用原数据目录。
+
+## 开发
+
+需要 Rust（MSVC 或 GNU 工具链）与 Node.js 20+：
+
 ```powershell
 npm install
-npm start
+npm run dev
+npm run build
 ```
 
-- **接收**：授权文件夹 → 复制授权码 → 发给对方。
-- **发送**：添加同步 → 粘贴授权码 → 选择本地文件夹。
-- 授权码里的地址连不上时，可以在「添加同步」里填「指定地址」，先用它握手，成功就直接使用。
-- 授权和同步都可以在卡片「⋯」里编辑。
-- 无法粘贴授权码时，让对方在「接收」页卡片「⋯」→「连接信息」提供地址、端口、共享 ID 和令牌。
-- 共享 ID 用来定位具体授权的文件夹；令牌是写入凭证，等同于该文件夹的密码。
-- 排除规则逐条添加，不填就同步全部内容。
-- 关闭窗口默认最小化到托盘继续同步；可在左下角「设置」里改成直接退出、切换主题、修改节点名称。
-- 传输记录里会显示每个收到/重命名的文件来自哪个节点（节点名称在「设置」里修改）。
+安装包输出到 `src-tauri\target\release\bundle\nsis\`。旧 `electron/` 与 `tests/` 仅作迁移前参考，不再参与构建。
 
-首次运行需要让 Windows 防火墙放行；默认端口 8787（IPv4 / IPv6 双栈监听）。
+## 许可
 
-## 打包
-
-```powershell
-npm run pack           # release\win-unpacked\Handoff.exe
-npm run dist           # release\Handoff-Setup-1.1.0.exe
-npm run dist:portable  # release\Handoff-Portable-1.1.0.exe
-npm run dist:all       # 安装包 + 便携版
-```
-
-国内网络可先设置镜像：
-
-```powershell
-$env:ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/"
-$env:ELECTRON_BUILDER_BINARIES_MIRROR="https://npmmirror.com/mirrors/electron-builder-binaries/"
-npm run dist
-```
-
-没有代码签名，SmartScreen 提示时选择「更多信息 → 仍要运行」。
-
-## 说明
-
-- 单向同步，同名文件以后发送的版本为准。
-- 默认不删除远端；开启「同步删除」后才会跟随本地删除，空文件夹也会一起删除。
-- 重命名会同步到对方，不会留下两个名字。
-- 默认不排除任何文件，规则由用户逐条添加。
-- **本地修改保护**：共享可开启「保护本地修改」。接收端本地改过的文件不会被远端直接覆盖，远端版本另存到 `%APPDATA%\Handoff\conflicts\`；`log-data.json` 会自动按 id 合并（同一 id 以 `updatedAt` 较新者为准），与 Add-Log 兼容。
-- 大文件失败会整文件重传；需要历史版本请配合版本控制工具。
-- 左下角显示的 IP 会按路由检测（优先显示与对端同局域网的本机地址）；悬停可查看全部地址。
-- 配置和日志在 `%APPDATA%\Handoff`，日志超过 5 MB 自动轮转为 `handoff.log.1`。
-
-## 目录
-
-```text
-electron/          主进程、预加载、同步服务
-src/               界面
-tests/             服务端到端测试
-docs/              截图
-release/           打包产物
-```
+MIT

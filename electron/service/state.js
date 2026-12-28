@@ -125,9 +125,9 @@ class State {
       next.trayTipDismissed = Boolean(fields.trayTipDismissed);
     }
     if (fields.nodeName !== undefined) {
-      const name = String(fields.nodeName).trim();
-      if (!name) throw new Error('节点名称不能为空');
-      if (name.length > 32) throw new Error('节点名称不能超过 32 个字');
+      const raw = String(fields.nodeName).trim();
+      const name = raw || os.hostname() || 'handoff';
+      if (name.length > 32) throw new Error('设备名称不能超过 32 个字');
       this.data.nodeName = name;
     }
     this.data.settings = { ...this.data.settings, ...next };

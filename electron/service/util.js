@@ -157,16 +157,16 @@ function makePairCode(hosts, port, shareId, token) {
 
 function parsePairCode(text) {
   let code = String(text || '').trim();
-  if (!code) throw new Error('授权码为空');
+  if (!code) throw new Error('共享码为空');
   if (code.includes('://')) code = code.split('://')[1];
   code = code.replace(/\s+/g, '');
   let payload;
   try {
     payload = JSON.parse(Buffer.from(code, 'base64url').toString('utf8'));
   } catch {
-    throw new Error('授权码格式不正确');
+    throw new Error('共享码格式不正确');
   }
-  if (!payload || typeof payload !== 'object') throw new Error('授权码格式不正确');
+  if (!payload || typeof payload !== 'object') throw new Error('共享码格式不正确');
 
   let hosts = payload.h || [];
   if (typeof hosts === 'string') hosts = [hosts];
@@ -175,7 +175,7 @@ function parsePairCode(text) {
   const shareId = String(payload.s || '').trim();
   const token = String(payload.t || '').trim();
   if (!hosts.length || !Number.isInteger(port) || port < 1 || port > 65535 || !shareId || !token) {
-    throw new Error('授权码内容不完整');
+    throw new Error('共享码内容不完整');
   }
   return { hosts, port, shareId, token };
 }

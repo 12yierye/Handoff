@@ -208,12 +208,12 @@ async function handleRequest({ req, res, state, conflictStore, onUpload, onRenam
   }
   const share = state.getShare(match[1]);
   if (!share) {
-    sendJson(res, 404, { ok: false, error: '授权不存在' });
+    sendJson(res, 404, { ok: false, error: '共享不存在' });
     return;
   }
   if (!tokenEquals(bearer(req), share.token)) {
     await new Promise((resolve) => setTimeout(resolve, 150));
-    throw new HttpError(401, '授权码无效');
+    throw new HttpError(401, '共享码无效');
   }
 
   const action = match[2];
